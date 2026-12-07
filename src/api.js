@@ -1,4 +1,4 @@
-const BASE = import.meta.env.VITE_API_URL || 'http://localhost:8787';
+const BASE = import.meta.env.VITE_API_URL || 'https://surtal-api.onrender.com';
 const get = async (p) => {
   const r = await fetch(BASE + p);
   if (!r.ok) throw new Error('api ' + r.status);
