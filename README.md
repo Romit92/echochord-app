@@ -1,6 +1,6 @@
 # Surtal
 
-A free music player for Android and the web. It plays free, legal music from Audius and Jamendo, plus audio files on your phone.
+A free music player for Android and the web. It plays free, legal music from Audius and Jamendo, plus audio files on your phone. A YouTube tab searches songs (Hindi, English, Punjabi, Haryanvi, Marathi) through the official YouTube Data API and plays them in YouTube's official embedded player.
 
 Features: home, explore by mood, radio stations, search, library with listening stats, liked songs, offline downloads, lyrics where available, queue, sleep timer, lock-screen controls.
 
