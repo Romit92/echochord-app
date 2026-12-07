@@ -12,3 +12,9 @@ export const lyrics = async (t) => {
   const r = await fetch(`${BASE}/api/lyrics?title=${encodeURIComponent(t.title)}&artist=${encodeURIComponent(t.artist)}`);
   return r.ok ? r.json() : { plain: '', synced: '' };
 };
+export const yt = async (q, lang) => {
+  const r = await fetch(`${BASE}/api/yt/search?q=${encodeURIComponent(q)}&lang=${encodeURIComponent(lang)}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'yt');
+  return j.tracks || [];
+};
