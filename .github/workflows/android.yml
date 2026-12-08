@@ -33,14 +33,14 @@ jobs:
           RUN_NO: ${{ github.run_number }}
         run: |
           test -n "$KS_B64" && test -n "$KS_PASS"
-          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/surtal.p12"
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/echochord.p12"
           python3 - <<'PY'
           import os, re
           p = 'android/app/build.gradle'
           s = open(p).read()
           sign = """
               signingConfigs {
-                  surtal {
+                  echochord {
                       storeFile file(System.getenv('KS_FILE'))
                       storeType 'PKCS12'
                       storePassword System.getenv('KS_PASS')
@@ -50,11 +50,11 @@ jobs:
               }
           """
           s = s.replace('android {\n', 'android {\n' + sign, 1)
-          s = s.replace('release {', 'release {\n            signingConfig signingConfigs.surtal', 1)
+          s = s.replace('release {', 'release {\n            signingConfig signingConfigs.echochord', 1)
           s = re.sub(r'versionCode \d+', 'versionCode ' + os.environ['RUN_NO'], s, count=1)
           open(p, 'w').write(s)
           PY
-          echo "KS_FILE=$RUNNER_TEMP/surtal.p12" >> "$GITHUB_ENV"
+          echo "KS_FILE=$RUNNER_TEMP/echochord.p12" >> "$GITHUB_ENV"
       - name: Build release APK
         working-directory: android
         env:
@@ -72,6 +72,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk surtal.apk
+          cp android/app/build/outputs/apk/release/app-release.apk echochord.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest surtal.apk --title "Surtal (Android)" --notes "Install surtal.apk on Android. Allow install from unknown sources if asked. If an older Surtal build is installed and the update fails, uninstall it once and install again."
+          gh release create latest echochord.apk --title "Echochord (Android)" --notes "Install echochord.apk on Android. Allow install from unknown sources if asked. If an older Echochord build is installed and the update fails, uninstall it once and install again."
