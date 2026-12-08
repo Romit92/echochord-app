@@ -1,4 +1,4 @@
-const K = 'surtal.v1';
+const K = 'echochord.v1';
 const def = { liked: [], recents: [], plays: 0, seconds: 0, since: Date.now(), downloads: [] };
 let s = { ...def, ...(JSON.parse(localStorage.getItem(K) || 'null') || {}) };
 const save = () => localStorage.setItem(K, JSON.stringify(s));
@@ -18,7 +18,7 @@ export function addSeconds(n) { s.seconds += n; save(); }
 
 // local files, kept in IndexedDB
 const db = () => new Promise((res, rej) => {
-  const r = indexedDB.open('surtal-files', 2);
+  const r = indexedDB.open('echochord-files', 2);
   r.onupgradeneeded = () => {
     if (!r.result.objectStoreNames.contains('f')) r.result.createObjectStore('f', { keyPath: 'id', autoIncrement: true });
     if (!r.result.objectStoreNames.contains('d')) r.result.createObjectStore('d', { keyPath: 'key' });
