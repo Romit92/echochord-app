@@ -18,3 +18,9 @@ export const yt = async (q, lang) => {
   if (!r.ok) throw new Error(j.error || 'yt');
   return j.tracks || [];
 };
+export const universal = async (q) => {
+  const r = await fetch(`${BASE}/api/yt/search?kind=mixed&lang=all&q=${encodeURIComponent(q)}`);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'yt');
+  return j;
+};
