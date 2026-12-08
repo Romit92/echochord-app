@@ -10,11 +10,13 @@
     "cap:sync": "cap sync android"
   },
   "devDependencies": {
-    "vite": "^5.4.0",
-    "@capacitor/cli": "^6.1.2"
+    "@capacitor/cli": "^6.1.2",
+    "vite": "^5.4.0"
   },
   "dependencies": {
+    "@capacitor/android": "^6.1.2",
     "@capacitor/core": "^6.1.2",
-    "@capacitor/android": "^6.1.2"
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1"
   }
 }
