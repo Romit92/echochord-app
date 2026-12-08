@@ -187,7 +187,7 @@ const srcLabel = (t) => (t.source === 'youtube' ? 'YouTube' : t.source === 'audi
 const rowHTML = (t, i) => `<button class="row" data-play="${esc(key(t))}" data-ctx="${i}"><div class="art" style="${artStyle(t, i)}"></div><div class="m"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}</span></div><span class="src">${srcLabel(t)}</span><span class="more" data-more="${esc(key(t))}">${I.more}</span></button>`;
 const cardHTML = (t, i) => `<button class="card" data-play="${esc(key(t))}" data-ctx="${i}"><div class="art" style="${artStyle(t, i)}"></div><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></button>`;
 const bigHTML = (t, i, label) => `<button class="big" data-play="${esc(key(t))}" data-ctx="${i}"><small>${label}</small><b>${esc(t.title)}</b><span>${esc(t.artist)}</span><div class="art" style="${artStyle(t, i)}"></div></button>`;
-const head = (title) => `<div class="head"><h1>${title}</h1><button class="avatar" data-settings>S</button></div>`;
+const head = (title) => `<div class="head"><h1>${title}</h1><button class="avatar" data-settings>E</button></div>`;
 
 async function load(name, fn) {
   if (cache[name]) return cache[name];
@@ -439,7 +439,7 @@ app.addEventListener('click', async (e) => {
 shell();
 
 // update prompt: compares the published APK build with the one seen last time
-const APK = 'https://github.com/Romit92/surtal-app/releases/download/latest/surtal.apk';
+const APK = 'https://github.com/Romit92/echochord-app/releases/download/latest/echochord.apk';
 function showUpdate() {
   closeSheet();
   const d = document.createElement('div'); d.id = 'sheet';
@@ -451,12 +451,12 @@ async function checkUpdate() {
   if (location.hash === '#update-preview') { showUpdate(); return; }
   if (!window.Capacitor) return;
   try {
-    const r = await fetch('https://api.github.com/repos/Romit92/surtal-app/releases/tags/latest');
+    const r = await fetch('https://api.github.com/repos/Romit92/echochord-app/releases/tags/latest');
     if (!r.ok) return;
     const j = await r.json(); const stamp = (j.assets && j.assets[0] && j.assets[0].updated_at) || j.published_at;
-    const seen = localStorage.getItem('surtal.build');
-    if (!seen) localStorage.setItem('surtal.build', stamp);
-    else if (seen !== stamp) { localStorage.setItem('surtal.build', stamp); showUpdate(); }
+    const seen = localStorage.getItem('echochord.build');
+    if (!seen) localStorage.setItem('echochord.build', stamp);
+    else if (seen !== stamp) { localStorage.setItem('echochord.build', stamp); showUpdate(); }
   } catch {}
 }
 checkUpdate();
