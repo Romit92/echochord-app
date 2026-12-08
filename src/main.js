@@ -1,5 +1,12 @@
 import * as api from './api.js';
 import * as st from './store.js';
+import { APP_NAME } from './config.js';
+import '@fontsource/plus-jakarta-sans/400.css';
+import '@fontsource/plus-jakarta-sans/500.css';
+import '@fontsource/plus-jakarta-sans/600.css';
+import '@fontsource/plus-jakarta-sans/700.css';
+import '@fontsource/plus-jakarta-sans/800.css';
+import '@fontsource/jetbrains-mono/500.css';
 
 const app = document.getElementById('app');
 const MOODS = [
@@ -14,7 +21,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const artStyle = (t, i = 0) => t.art ? `background-image:url('${esc(t.art)}')` : `background:linear-gradient(135deg,${grads[(i + (t.title || '').length) % grads.length]})`;
 const fmt = (n) => { n = Math.max(0, Math.floor(n || 0)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 
-let ytLang = 'hindi', ytQuery = '', ytResults = null, ytp = null, ytReadyP = null, ytTimer = 0, ytSecs = 0;
+let lyrOn = false, ytLang = 'hindi', ytQuery = '', ytResults = null, ytp = null, ytReadyP = null, ytTimer = 0, ytSecs = 0;
 let tab = location.hash.slice(1) || 'home', cache = {}, queue = [], qi = -1, tracks = new Map(), moodView = null, srcFilter = 'all', query = '', results = null, sleepT = null;
 const audio = new Audio();
 audio.preload = 'auto';
@@ -83,7 +90,7 @@ function ytUi() {
   if (!ytp || !ytp.getCurrentTime || !isYt(cur())) return;
   const c = ytp.getCurrentTime() || 0, d = ytp.getDuration() || 0;
   const seek = document.getElementById('seek');
-  if (seek && !seek.dragging) { seek.max = d || 1; seek.value = c; }
+  if (seek && !seek.dragging) { seek.max = d || 1; seek.value = c; setP(seek); }
   const a = document.getElementById('tc'), b = document.getElementById('td');
   if (a) a.textContent = fmt(c);
   if (b) b.textContent = '-' + fmt(d - c);
@@ -105,22 +112,28 @@ function parseLrc(txt) {
   return txt.split('\n').map((l) => { const m = l.match(/^\[(\d+):(\d+(?:\.\d+)?)\](.*)$/); return m ? { t: +m[1] * 60 + +m[2], s: m[3].trim() } : null; }).filter((x) => x && x.s);
 }
 async function loadLyrics(t) {
-  lrc = [];
+  lrc = []; lyrIdx = -2;
   const box = () => document.getElementById('lyr');
-  if (isYt(t) || (t.source === 'local' && !t.artist)) { return; }
+  if (isYt(t) || (t.source === 'local' && !t.artist)) { if (box()) box().innerHTML = '<p class="nol">Lyrics are not available for this track.</p>'; return; }
   let r = lyrCache.get(key(t));
   if (!r) { try { r = await api.lyrics(t); } catch { r = { plain: '', synced: '' }; } lyrCache.set(key(t), r); }
   if (cur() !== t || !box()) return;
-  if (r.synced) { lrc = parseLrc(r.synced); box().textContent = ''; }
-  else if (r.plain) { box().innerHTML = '<div style="max-height:84px;overflow:auto;white-space:pre-line">' + esc(r.plain) + '</div>'; }
-  else box().textContent = 'No lyrics found for this track';
+  if (r.synced) { lrc = parseLrc(r.synced); box().innerHTML = lrc.map((l, i) => `<p data-ln="${i}">${esc(l.s)}</p>`).join(''); }
+  else if (r.plain) box().innerHTML = r.plain.split('\n').map((l) => `<p class="pl">${esc(l) || '&nbsp;'}</p>`).join('');
+  else box().innerHTML = '<p class="nol">No lyrics found for this track.</p>';
 }
+let lyrIdx = -2;
 function syncLyric() {
   if (!lrc.length) return;
   const b = document.getElementById('lyr'); if (!b) return;
-  let i = lrc.findIndex((l) => l.t > audio.currentTime) - 1; if (i < 0) i = lrc.length - 1 === -1 ? 0 : (audio.currentTime < lrc[0].t ? -1 : lrc.length - 1);
-  b.innerHTML = i < 0 ? '' : `<div style="color:#fff;font-weight:700;font-size:18px">${esc(lrc[i].s)}</div><div>${esc((lrc[i + 1] || {}).s || '')}</div>`;
+  const ct = audio.currentTime;
+  let i = lrc.findIndex((l) => l.t > ct) - 1; if (i === -2) i = lrc.length - 1;
+  if (i === lyrIdx) return; lyrIdx = i;
+  b.querySelectorAll('p.on').forEach((p) => p.classList.remove('on'));
+  const p = b.querySelector(`[data-ln="${i}"]`);
+  if (p) { p.classList.add('on'); const box = document.getElementById('lyrbox'); if (box) box.scrollTo({ top: p.offsetTop - box.clientHeight * 0.3, behavior: 'smooth' }); }
 }
+const setP = (el) => { el.style.setProperty('--p', (el.max > 0 ? (el.value / el.max) * 100 : 0) + '%'); };
 const next = () => { if (qi < queue.length - 1) play(queue, qi + 1); else if (queue.length) { if (isYt(cur())) { try { ytp.pauseVideo(); } catch {} } else audio.pause(); } };
 const prev = () => {
   const c = isYt(cur()) ? (ytp && ytp.getCurrentTime ? ytp.getCurrentTime() : 0) : audio.currentTime;
@@ -131,7 +144,7 @@ audio.addEventListener('timeupdate', () => {
   const t = cur(); if (!t || isYt(t)) return;
   const d = audio.duration || t.duration || 0;
   const seek = document.getElementById('seek');
-  if (seek && !seek.dragging) { seek.max = d; seek.value = audio.currentTime; }
+  if (seek && !seek.dragging) { seek.max = d; seek.value = audio.currentTime; setP(seek); }
   syncLyric();
   const a = document.getElementById('tc'), b = document.getElementById('td');
   if (a) a.textContent = fmt(audio.currentTime);
@@ -141,7 +154,7 @@ audio.addEventListener('timeupdate', () => {
 audio.addEventListener('play', () => { if (isYt(cur())) return;  tick = setInterval(() => st.addSeconds(1), 1000); syncPlayBtns(); });
 audio.addEventListener('pause', () => { clearInterval(tick); syncPlayBtns(); });
 audio.addEventListener('error', () => { if (cur()) { toast('Track unavailable, skipping'); setTimeout(next, 600); } });
-function syncPlayBtns() { document.querySelectorAll('[data-act=toggle]').forEach((b) => b.textContent = isPaused() ? '▶' : '⏸'); }
+function syncPlayBtns() { document.querySelectorAll('[data-act=toggle]').forEach((b) => { b.innerHTML = isPaused() ? I.play : I.pause; }); document.getElementById('artbox')?.classList.toggle('small', isPaused()); }
 function mediaSession(t) {
   if (!('mediaSession' in navigator)) return;
   navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, artwork: t.art ? [{ src: t.art, sizes: '480x480' }] : [] });
@@ -154,8 +167,27 @@ function toast(m) {
   const d = document.createElement('div'); d.className = 'toast'; d.textContent = m; app.appendChild(d); setTimeout(() => d.remove(), 2200);
 }
 
-const rowHTML = (t, i) => `<button class="row" data-play="${esc(key(t))}" data-ctx="${i}"><div class="art" style="${artStyle(t, i)}"></div><div class="m"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}</span></div><span class="src">${esc(t.source)}</span></button>`;
+const I = {
+  listen: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.2v7.6l6.2-3.8z"/></svg>',
+  browse: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg>',
+  video: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="3" height="16" rx="1.5"/><rect x="8.5" y="8" width="3" height="12" rx="1.5"/><rect x="14" y="2" width="3" height="18" rx="1.5"/><rect x="19.5" y="9" width="2" height="8" rx="1"/></svg>',
+  library: '<svg viewBox="0 0 24 24"><path d="M9 17.5V6.5l10-2v11" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6.5" cy="17.5" r="2.6"/><circle cx="16.5" cy="15.5" r="2.6"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.3" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.4 15.4 20.5 20.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24"><rect x="5.5" y="4.5" width="4.5" height="15" rx="1.2"/><rect x="14" y="4.5" width="4.5" height="15" rx="1.2"/></svg>',
+  next: '<svg viewBox="0 0 24 24"><path d="M3.5 5.5v13l9-6.5zM12.5 5.5v13l9-6.5z"/></svg>',
+  prev: '<svg viewBox="0 0 24 24"><path d="M20.5 5.5v13l-9-6.5zM11.5 5.5v13l-9-6.5z"/></svg>',
+  queue: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="2.4" rx="1.2"/><rect x="3" y="10.8" width="18" height="2.4" rx="1.2"/><rect x="3" y="16.6" width="11" height="2.4" rx="1.2"/></svg>',
+  lyrics: '<svg viewBox="0 0 24 24"><path d="M4 4h16a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 17h-9l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 4z"/><path d="M7 8.5h10M7 12h6" stroke="var(--bg)" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  star: '<svg viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.7 6.6 19.7l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>',
+  more: '<svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+};
+const srcLabel = (t) => (t.source === 'youtube' ? 'YouTube' : t.source === 'audius' ? 'Audius' : t.source === 'jamendo' ? 'Jamendo' : 'On this phone');
+const rowHTML = (t, i) => `<button class="row" data-play="${esc(key(t))}" data-ctx="${i}"><div class="art" style="${artStyle(t, i)}"></div><div class="m"><b>${esc(t.title)}</b><span>${esc(t.artist)}${t.duration ? ' · ' + fmt(t.duration) : ''}</span></div><span class="src">${srcLabel(t)}</span><span class="more" data-more="${esc(key(t))}">${I.more}</span></button>`;
 const cardHTML = (t, i) => `<button class="card" data-play="${esc(key(t))}" data-ctx="${i}"><div class="art" style="${artStyle(t, i)}"></div><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></button>`;
+const bigHTML = (t, i, label) => `<button class="big" data-play="${esc(key(t))}" data-ctx="${i}"><small>${label}</small><b>${esc(t.title)}</b><span>${esc(t.artist)}</span><div class="art" style="${artStyle(t, i)}"></div></button>`;
+const head = (title) => `<div class="head"><h1>${title}</h1><button class="avatar" data-settings>S</button></div>`;
 
 async function load(name, fn) {
   if (cache[name]) return cache[name];
@@ -167,48 +199,43 @@ async function view() {
   const el = document.getElementById('screen');
   if (!el) return;
   if (tab === 'home') {
-    el.innerHTML = `<div class="top"><div class="topbtn"><button data-hist>◷</button><button class="avatar" data-settings>S</button></div></div><h1>Home</h1>
-      <div class="chips">${['all', 'audius', 'jamendo', 'local'].map((s) => `<button class="chip ${srcFilter === s ? 'on' : ''}" data-src="${s}">${s === 'all' ? 'All' : s === 'local' ? 'My files' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div>
-      <div id="homebody"><p class="empty">Loading music…</p></div>`;
-    if (srcFilter === 'local') { homeBody(await st.localTracks().then(reg), 'On this phone'); return; }
-    const list = await load('trend:' + srcFilter, () => api.trending(srcFilter, 24));
+    el.innerHTML = head('Listen Now') + '<div id="homebody"><p class="empty">Loading music…</p></div>';
+    const list = await load('trend:all', () => api.trending('all', 30));
     if (tab !== 'home') return;
     if (!list) { document.getElementById('homebody').innerHTML = '<p class="empty">Can\'t reach the music server. Check your connection.</p>'; return; }
-    homeBody(list, 'Trending');
+    homeBody(list, 'Trending Now');
   } else if (tab === 'explore') {
     if (moodView) return moodScreen(el);
-    el.innerHTML = `<div class="top"><div class="topbtn"><button class="avatar" data-settings>S</button></div></div><h1>Explore</h1><div class="tiles">${MOODS.map(([id, n, c, sub], i) => `<button class="tile" data-mood="${id}" style="background:${c}"><i style="background:linear-gradient(135deg,${grads[i % 6]});opacity:.55"></i><b>${n}</b><em>${sub}</em></button>`).join('')}</div>`;
-  } else if (tab === 'radio') {
     const seeds = ['indie', 'lofi', 'electronic', 'acoustic', 'hip hop', 'ambient', 'jazz', 'rock'];
-    el.innerHTML = `<div class="top"><div class="topbtn"><button class="avatar" data-settings>S</button></div></div><h1>Radio</h1><p style="color:#8a8a92;margin-bottom:14px">Endless mixes. Pick a station.</p><div class="tiles">${seeds.map((s, i) => `<button class="tile" data-radio="${s}" style="background:linear-gradient(135deg,${grads[i % 6]})"><b>${s[0].toUpperCase() + s.slice(1)}</b><em>Station</em></button>`).join('')}</div>`;
+    el.innerHTML = head('Browse') + `<h2>Moods</h2><div class="tiles">${MOODS.map(([id, n, c, sub], i) => `<button class="tile" data-mood="${id}" style="background:linear-gradient(145deg,${c},#000a)"><b>${n}</b><em>${sub}</em></button>`).join('')}</div>
+      <h2>Radio stations</h2><div class="tiles">${seeds.map((s, i) => `<button class="tile" data-radio="${s}" style="background:linear-gradient(145deg,${grads[i % 6]})"><b>${s[0].toUpperCase() + s.slice(1)}</b><em>Station</em></button>`).join('')}</div>`;
   } else if (tab === 'library') {
     const s = st.state(), local = await st.localTracks();
     reg(local);
     const d = new Date(s.since);
-    el.innerHTML = `<div class="top"><div class="topbtn"><button class="avatar" data-settings>S</button></div></div><h1>Library</h1>
-      <div class="stats"><small>YOUR LISTENING</small><div class="n">${Math.floor(s.seconds / 60).toLocaleString()}</div><small>MINUTES LISTENED</small>
-      <div class="foot"><div><b style="letter-spacing:2px">SURTAL</b><br><span style="opacity:.7">${s.plays} plays · All time</span></div><div style="text-align:right;opacity:.8">MEMBER SINCE<br><b>${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(2)}</b></div></div></div>
-      <button class="link" data-lib="liked">♥<span>Liked Songs (${s.liked.length})</span>›</button>
-      <button class="link" data-lib="downloads">⬇<span>Downloads (${dl.size})</span>›</button>
-      <button class="link" data-lib="recents">◷<span>Recently played (${s.recents.length})</span>›</button>
-      <button class="link" data-lib="local">▭<span>Local Music (${local.length})</span>›</button>
-      <label class="link" style="cursor:pointer">＋<span>Add music from this phone</span><input id="pick" type="file" accept="audio/*" multiple hidden></label>
+    el.innerHTML = head('Library') + `
+      <div class="stats"><small>LISTENING</small><div class="n">${Math.floor(s.seconds / 60).toLocaleString()}</div><small>MINUTES · ${s.plays} PLAYS · SINCE ${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getFullYear()).slice(2)}</small></div>
+      <div class="group">
+      <button class="link" data-lib="liked"><i>${I.star}</i><span>Liked Songs</span><em>${s.liked.length}</em>${I.chevron}</button>
+      <button class="link" data-lib="downloads"><i>${I.queue}</i><span>Downloaded</span><em>${dl.size}</em>${I.chevron}</button>
+      <button class="link" data-lib="recents"><i>${I.listen}</i><span>Recently Played</span><em>${s.recents.length}</em>${I.chevron}</button>
+      <button class="link" data-lib="local"><i>${I.library}</i><span>Local Music</span><em>${local.length}</em>${I.chevron}</button>
+      </div>
+      <label class="addfiles">Add music from this phone<input id="pick" type="file" accept="audio/*" multiple hidden></label>
       <div id="libbody"></div>`;
     const p = document.getElementById('pick');
     p.onchange = async () => { await st.saveFiles(p.files); toast('Added ' + p.files.length + ' file(s)'); view(); };
-  } else if (tab === 'youtube') {
-    el.innerHTML = `<h1 style="margin-top:20px">YouTube</h1><div class="search">⌕<input id="yq" placeholder="Search songs on YouTube" value="${esc(ytQuery)}" enterkeyhint="search"></div>
-      <div class="chips">${YT_LANGS.map(([id, n]) => `<button class="chip ${ytLang === id ? 'on' : ''}" data-ytlang="${id}">${n}</button>`).join('')}</div>
-      <p class="note">Search results come from YouTube. Songs play in YouTube's official player. Nothing is downloaded.</p><div id="yres" class="list"></div>`;
-    const q = document.getElementById('yq'); let to;
-    q.oninput = () => { clearTimeout(to); to = setTimeout(() => ytSearch(q.value), 450); };
-    ytSearch(ytQuery);
+  } else if (tab === 'radio') {
+    const LS = [['hindi', 'Hindi Hits', '#fa2d48,#ff8a5c'], ['english', 'English Hits', '#5b86e5,#36d1dc'], ['punjabi', 'Punjabi Beats', '#f7971e,#ffd200'], ['haryanvi', 'Haryanvi Beats', '#11998e,#38ef7d'], ['marathi', 'Marathi Hits', '#a18cd1,#fbc2eb']];
+    const seeds = ['indie', 'lofi', 'electronic', 'acoustic', 'hip hop', 'ambient', 'jazz', 'rock'];
+    el.innerHTML = head('Radio') + `<h2 class="first">Featured stations</h2><div class="shelf snap">${LS.map(([id, n, g]) => `<button class="big st" data-ytradio="${id}"><small>LIVE STATION</small><b>${n}</b><span>${APP_NAME} Radio</span><div class="art" style="background:linear-gradient(135deg,${g})"><i>${I.video}</i></div></button>`).join('')}</div>
+      <h2>Genre stations</h2><div class="tiles">${seeds.map((x, i) => `<button class="tile" data-radio="${x}" style="background:linear-gradient(145deg,${grads[i % 6]})"><b>${x[0].toUpperCase() + x.slice(1)}</b><em>Station</em></button>`).join('')}</div>`;
   } else if (tab === 'search') {
-    el.innerHTML = `<h1 style="margin-top:20px">Search</h1><div class="search">⌕<input id="q" placeholder="Artists, songs and more" value="${esc(query)}" enterkeyhint="search"></div>
-      <div class="chips">${['all', 'audius', 'jamendo'].map((s) => `<button class="chip ${srcFilter === s ? 'on' : ''}" data-src="${s}">${s === 'all' ? 'All' : s[0].toUpperCase() + s.slice(1)}</button>`).join('')}</div><div id="sres" class="list"></div>`;
+    el.innerHTML = head('Search') + `<div class="search">${I.search}<input id="q" placeholder="Artists, songs, lyrics and more" value="${esc(query)}" enterkeyhint="search" autocomplete="off"></div>
+      <div class="seg">${['all', 'youtube', 'audius', 'jamendo'].map((x) => `<button class="${srcFilter === x ? 'on' : ''}" data-src="${x}">${x === 'all' ? 'All' : x === 'youtube' ? 'YouTube' : x[0].toUpperCase() + x.slice(1)}</button>`).join('')}</div><div id="sres"></div>`;
     const q = document.getElementById('q'); let to;
-    q.oninput = () => { clearTimeout(to); to = setTimeout(() => doSearch(q.value), 350); };
-    if (results) showResults(); else document.getElementById('sres').innerHTML = '<p class="empty">Search free music from Audius and Jamendo.</p>';
+    q.oninput = () => { clearTimeout(to); to = setTimeout(() => doSearch(q.value), 450); };
+    if (results) showResults(); else document.getElementById('sres').innerHTML = '<p class="empty">Search any song, artist or playlist, in any language.<br>Results come from YouTube, Audius and Jamendo.</p>';
   }
 }
 async function ytSearch(q) {
@@ -227,32 +254,53 @@ async function ytSearch(q) {
     b.innerHTML = '<p class="empty">' + (e.message === 'not_configured' ? 'YouTube search is not switched on yet.' : e.message === 'quota' ? 'Daily YouTube search limit reached. Try again tomorrow.' : 'Could not search YouTube right now.') + '</p>';
   }
 }
-function homeBody(list, title) {
+async function homeBody(list, title) {
   const b = document.getElementById('homebody'); if (!b) return;
   if (!list.length) { b.innerHTML = '<p class="empty">Nothing here yet.</p>'; return; }
   const rec = st.state().recents;
-  b.innerHTML = `<div class="quick">${list.slice(0, 6).map((t, i) => `<button class="q" data-play="${esc(key(t))}" data-ctx="0"><div class="art" style="${artStyle(t, i)}"></div>${esc(t.title.slice(0, 40))}</button>`).join('')}</div>
-    ${rec.length ? `<h2>Listen again</h2><div class="shelf">${reg(rec).map((t, i) => cardHTML(t, i)).join('')}</div>` : ''}
-    <h2>${title}</h2><div class="shelf">${list.slice(6, 20).map((t, i) => cardHTML(t, i)).join('')}</div>`;
+  const picks = list.slice(0, 5);
+  b.innerHTML = `<h2 class="first">Top Picks</h2><div class="shelf snap">${picks.map((t, i) => bigHTML(t, i, ['MADE FOR YOU', 'NEW MUSIC', 'FRESH', 'TRENDING', 'FOR YOU'][i])).join('')}</div>
+    ${rec.length ? `<h2>Recently Played</h2><div class="shelf">${reg(rec).map((t, i) => cardHTML(t, i)).join('')}</div>` : ''}
+    <h2>${title}</h2><div class="shelf">${list.slice(5, 20).map((t, i) => cardHTML(t, i)).join('')}</div>
+    <h2>More to Explore</h2><div class="list">${list.slice(20, 30).map(rowHTML).join('')}</div>`;
   ctxList = list;
 }
-let ctxList = [];
+let ctxList = [], ctxT = null;
+const nonLatin = (t) => (/[\u0900-\u097F]/.test(t) || !/[^\u0000-\u024F\u2000-\u206F\u2190-\u2BFF\u{1F000}-\u{1FFFF}]/u.test(t) ? 0 : 1);
+const rankHome = (l) => l.map((t, i) => [nonLatin(t.title + t.artist), i, t]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
 async function doSearch(q) {
   query = q.trim();
   const box = document.getElementById('sres'); if (!box) return;
-  if (!query) { results = null; box.innerHTML = '<p class="empty">Search free music from Audius and Jamendo.</p>'; return; }
+  if (!query) { results = null; box.innerHTML = '<p class="empty">Search any song, artist or playlist, in any language.<br>Results come from YouTube, Audius and Jamendo.</p>'; return; }
   box.innerHTML = '<p class="empty">Searching…</p>';
-  try { results = reg(await api.search(query, srcFilter)); } catch { results = []; }
+  const my = query;
+  const [oth, yt] = await Promise.all([
+    api.search(my, 'all').catch(() => []),
+    api.universal(my).catch(() => ({ tracks: [], artists: [], playlists: [], err: true })),
+  ]);
+  if (my !== query) return;
+  const ytT = yt.tracks || [];
+  const songs = reg(rankHome(ytT.concat(oth.filter((t) => t.source !== 'youtube'))));
+  const seen = new Set(); const artists = [];
+  (yt.artists || []).forEach((a) => { seen.add(a.name.toLowerCase()); artists.push({ name: a.name, art: a.art }); });
+  songs.forEach((t) => { const k = (t.artist || '').toLowerCase(); if (k && !seen.has(k) && artists.length < 12) { seen.add(k); artists.push({ name: t.artist, art: t.art }); } });
+  results = { songs, artists, playlists: yt.playlists || [], err: !!yt.err };
   showResults();
 }
 function showResults() {
-  const box = document.getElementById('sres'); if (!box) return;
-  box.innerHTML = results.length ? results.map(rowHTML).join('') : '<p class="empty">No results.</p>';
-  ctxList = results;
+  const box = document.getElementById('sres'); if (!box || !results) return;
+  const songs = results.songs.filter((t) => srcFilter === 'all' || t.source === srcFilter);
+  if (!songs.length && !results.artists.length) { box.innerHTML = '<p class="empty">No results for "' + esc(query) + '".</p>'; return; }
+  const top = songs[0];
+  box.innerHTML = (top ? `<h2 class="first">Top Result</h2><button class="top" data-play="${esc(key(top))}" data-ctx="0"><div class="art" style="${artStyle(top)}"></div><div class="m"><b>${esc(top.title)}</b><span>Song · ${esc(top.artist)}</span></div></button>` : '')
+    + (songs.length > 1 ? `<h2>Songs</h2><div class="list">${songs.slice(1, 12).map((t, i) => rowHTML(t, i + 1)).join('')}</div>` : '')
+    + (srcFilter === 'all' && results.artists.length ? `<h2>Artists</h2><div class="shelf">${results.artists.map((a) => `<button class="card artist" data-q="${esc(a.name)}"><div class="art" style="${a.art ? `background-image:url('${esc(a.art)}')` : ''}"></div><b>${esc(a.name)}</b><span>Artist</span></button>`).join('')}</div>` : '')
+    + (srcFilter === 'all' && results.playlists.length ? `<h2>Playlists</h2><div class="shelf">${results.playlists.map((p) => `<button class="card" data-q="${esc(p.name)}"><div class="art" style="${p.art ? `background-image:url('${esc(p.art)}')` : ''}"></div><b>${esc(p.name)}</b><span>${esc(p.by)}</span></button>`).join('')}</div>` : '');
+  ctxList = songs;
 }
 async function moodScreen(el) {
   const m = MOODS.find((x) => x[0] === moodView);
-  el.innerHTML = `<button data-back style="font-size:15px;margin:8px 0">‹ Explore</button><h1>${m[1]}</h1><div id="mb" class="list"><p class="empty">Loading…</p></div>`;
+  el.innerHTML = `<button class="back" data-back>${I.chevron}Browse</button><div class="head"><h1>${m[1]}</h1></div><div id="mb" class="list"><p class="empty">Loading…</p></div>`;
   const list = await load('mood:' + moodView, () => api.mood(moodView));
   const mb = document.getElementById('mb'); if (!mb) return;
   mb.innerHTML = list && list.length ? list.map(rowHTML).join('') : '<p class="empty">Could not load this mood.</p>';
@@ -264,34 +312,39 @@ function renderMini() {
   const t = cur();
   if (!t) { if (m) m.remove(); return; }
   if (!m) { m = document.createElement('div'); m.id = 'mini'; m.className = 'mini'; document.getElementById('nav').before(m); }
-  m.innerHTML = `<div class="art" style="${artStyle(t)}" data-open></div><div class="m" data-open><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button data-act="toggle">${isPaused() ? '▶' : '⏸'}</button><button data-act="next">⏭</button><div class="bar"><i></i></div>`;
+  m.innerHTML = `<div class="art" style="${artStyle(t)}" data-open></div><div class="m" data-open><b>${esc(t.title)}</b></div><button data-act="toggle" aria-label="Play or pause">${isPaused() ? I.play : I.pause}</button><button data-act="next" aria-label="Next">${I.next}</button><div class="bar"><i></i></div>`;
 }
 function renderPlayer() {
   const p = document.getElementById('player'); const t = cur(); if (!p || !t) return;
   const img = t.art ? `url('${esc(t.art)}')` : `linear-gradient(135deg,${grads[(t.title.length) % grads.length]})`;
   const open = p.classList.contains('open');
-  p.innerHTML = `<div class="hero" style="background-image:${img}"></div><div class="bg" style="background-image:${img};opacity:.0"></div>
-    <div class="shade" style="background:linear-gradient(#0000 0,#0000 28%,rgba(20,10,6,.75) 52%,#120a08 90%)"></div>
-    <div class="grab" data-close><i></i>${isYt(t) ? 'Playing via YouTube player' : 'Playing from ' + esc(t.source === 'local' ? 'your phone' : t.source[0].toUpperCase() + t.source.slice(1))}</div>
-    <div class="body"><div class="pt"><div class="m"><b>${esc(t.title)}</b><span class="a">${esc(t.artist)}</span></div><button class="round ${st.isLiked(t) ? 'on' : ''}" data-act="like">★</button><button class="round" data-act="menu">⋯</button></div>
-    <div id="lyr" class="lyr" style="min-height:44px">${isYt(t) ? 'Playing via YouTube\'s official player. Video belongs to its uploader.' : t.source === 'local' ? 'Local file' : 'Looking for lyrics…'}</div>
-    <input id="seek" class="seek" type="range" min="0" max="${t.duration || 1}" value="0" step="0.5"><div class="times"><span id="tc">0:00</span><span id="td">-${fmt(t.duration)}</span></div>
-    <div class="ctl"><button data-act="prev">⏪</button><button class="play" data-act="toggle">${isPaused() ? '▶' : '⏸'}</button><button data-act="next">⏩</button></div>
-    <div class="vol">🔈<input id="vol" type="range" min="0" max="1" step="0.02" value="${audio.volume}">🔊</div>
-    <div class="tools"><button data-act="queue">☰ Up next</button>${isYt(t) ? '' : `<button data-act="download">${dl.has(key(t)) ? '✓ Saved' : '⬇ Save'}</button>`}<button data-act="sleep">☾ Sleep ${sleepT ? 'on' : ''}</button><button data-act="share">↗ Share</button></div></div>
-    <div id="queue" class="queue"><button data-act="queue" style="float:right;font-size:18px">✕</button><h2 style="margin-top:0">Up next</h2><div class="list">${queue.slice(qi + 1, qi + 30).map((q, i) => `<button class="row" data-jump="${qi + 1 + i}"><div class="art" style="${artStyle(q, i)}"></div><div class="m"><b>${esc(q.title)}</b><span>${esc(q.artist)}</span></div></button>`).join('') || '<p class="empty">Queue is empty</p>'}</div></div>`;
+  const yt = isYt(t);
+  p.innerHTML = `<div class="bg" style="background-image:${img}"></div><div class="veil"></div>
+    <div class="grab" data-close><i></i></div>
+    <div class="pbody">
+      <div class="phead"><div class="art" style="background:${img};background-size:cover"></div><div class="m"><b>${esc(t.title)}</b><span class="a">${esc(t.artist)}</span></div><button class="round ${st.isLiked(t) ? 'on' : ''}" data-act="like" aria-label="Like">${I.star}</button><button class="round" data-act="menu" aria-label="More">${I.more}</button></div>
+      <div class="artbox ${isPaused() ? 'small' : ''}" id="artbox">${yt ? '' : `<div class="bigart" style="background:${img};background-size:cover;background-position:center"></div>`}</div>
+      <div class="lyrbox" id="lyrbox"><div id="lyr" class="lyr">${yt ? '<p class="nol">Playing in the official YouTube player. Video belongs to its uploader.</p>' : t.source === 'local' ? '<p class="nol">Local file</p>' : '<p class="nol">Looking for lyrics…</p>'}</div></div>
+      <div class="pt"><div class="m"><b>${esc(t.title)}</b><span class="a">${esc(t.artist)}</span></div><button class="round ${st.isLiked(t) ? 'on' : ''}" data-act="like" aria-label="Like">${I.star}</button><button class="round" data-act="menu" aria-label="More">${I.more}</button></div>
+      <div class="scrub"><input id="seek" class="seek" type="range" min="0" max="${t.duration || 1}" value="0" step="0.5"><div class="times"><span id="tc">0:00</span><span id="td">-${fmt(t.duration)}</span></div></div>
+      <div class="ctl"><button data-act="prev" aria-label="Previous">${I.prev}</button><button class="play" data-act="toggle" aria-label="Play or pause">${isPaused() ? I.play : I.pause}</button><button data-act="next" aria-label="Next">${I.next}</button></div>
+      <div class="vol"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/></svg><input id="vol" class="seek" type="range" min="0" max="1" step="0.02" value="${audio.volume}"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4zM15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <div class="tools"><button data-act="lyricsview" class="${lyrOn ? 'on' : ''}" aria-label="Lyrics">${I.lyrics}</button><button data-act="sleep" aria-label="Sleep timer"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></svg></button>${yt ? '' : `<button data-act="download" aria-label="Save offline"><svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`}<button data-act="queue" aria-label="Up next">${I.queue}</button></div>
+    </div>
+    <div id="queue" class="queue"><button data-act="queue" class="qx">Done</button><h2 style="margin-top:0">Up Next</h2><div class="list">${queue.slice(qi + 1, qi + 30).map((q, i) => `<button class="row" data-jump="${qi + 1 + i}"><div class="art" style="${artStyle(q, i)}"></div><div class="m"><b>${esc(q.title)}</b><span>${esc(q.artist)}</span></div></button>`).join('') || '<p class="empty">Queue is empty</p>'}</div></div>`;
   if (open) p.classList.add('open');
+  p.classList.toggle('lyron', lyrOn);
   const seek = document.getElementById('seek');
-  seek.oninput = () => { seek.dragging = true; };
+  seek.oninput = () => { seek.dragging = true; setP(seek); }; setP(seek);
   seek.onchange = () => { if (isYt(cur())) { try { ytp.seekTo(+seek.value, true); } catch {} } else audio.currentTime = +seek.value; seek.dragging = false; };
-  document.getElementById('vol').oninput = (e) => { audio.volume = +e.target.value; if (ytp && ytp.setVolume) { try { ytp.setVolume(Math.round(+e.target.value * 100)); } catch {} } };
+  document.getElementById('vol').oninput = (e) => { setP(e.target); audio.volume = +e.target.value; if (ytp && ytp.setVolume) { try { ytp.setVolume(Math.round(+e.target.value * 100)); } catch {} } };
 }
 
 function sheet(html) {
   closeSheet();
   const d = document.createElement('div'); d.id = 'sheet';
-  d.style.cssText = 'position:absolute;inset:0;z-index:40;background:#0008;display:flex;align-items:flex-end';
-  d.innerHTML = `<div data-sheetclose style="position:absolute;inset:0"></div><div style="position:relative;width:100%;background:#1a1a1d;border-radius:24px 24px 0 0;padding:20px 20px 30px">${html}</div>`;
+  d.style.cssText = 'position:absolute;inset:0;z-index:40;background:#0006;display:flex;align-items:flex-end';
+  d.innerHTML = `<div data-sheetclose style="position:absolute;inset:0"></div><div class="glass sheetbox">${html}</div>`;
   app.appendChild(d);
 }
 function closeSheet() { document.getElementById('sheet')?.remove(); }
@@ -310,7 +363,8 @@ async function doDownload(t, btn) {
 }
 
 function shell() {
-  app.innerHTML = `<div id="screen" class="screen"></div><nav id="nav">${[['home', 'Home', '⌂'], ['explore', 'Explore', '▦'], ['radio', 'Radio', '◉'], ['library', 'Library', '▤'], ['search', 'Search', '⌕'], ['youtube', 'YouTube', '▷']].map(([id, n, ic]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}"><span>${ic}</span>${n}</button>`).join('')}</nav><div id="player" class="player"></div>`;
+  const tabs = [['home', 'Listen Now', I.listen], ['explore', 'Browse', I.browse], ['radio', 'Radio', I.video], ['library', 'Library', I.library], ['search', 'Search', I.search]];
+  app.innerHTML = `<div id="screen" class="screen"></div><nav id="nav"><div class="npill">${tabs.filter((x) => x[0] !== 'search').map(([id, n, ic]) => `<button data-tab="${id}" class="${tab === id ? 'on' : ''}">${ic}<span>${n}</span></button>`).join('')}</div>${tabs.filter((x) => x[0] === 'search').map(([id, n, ic]) => `<button data-tab="${id}" class="nsearch ${tab === id ? 'on' : ''}" aria-label="Search">${ic}</button>`).join('')}</nav><div id="player" class="player"></div>`;
   view(); renderMini(); renderPlayer();
 }
 
@@ -318,8 +372,17 @@ app.addEventListener('click', async (e) => {
   const g = (s) => e.target.closest(s);
   let el;
   if ((el = g('[data-tab]'))) { tab = el.dataset.tab; moodView = null; shell(); return; }
-  if ((el = g('[data-src]'))) { srcFilter = el.dataset.src; if (tab === 'search' && query) { doSearch(query); document.querySelectorAll('[data-src]').forEach((b) => b.classList.toggle('on', b.dataset.src === srcFilter)); } else view(); return; }
-  if ((el = g('[data-ytlang]'))) { ytLang = el.dataset.ytlang; document.querySelectorAll('[data-ytlang]').forEach((b) => b.classList.toggle('on', b === el)); ytSearch(ytQuery); return; }
+  if ((el = g('[data-more]'))) { e.stopPropagation(); const t = tracks.get(el.dataset.more); if (!t) return; ctxT = t; sheet(`<h2 style="margin-top:0">${esc(t.title)}</h2><button class="link" data-cx="play"><span>Play</span></button><button class="link" data-cx="next"><span>Play Next</span></button><button class="link" data-cx="later"><span>Play Later</span></button><button class="link" data-cx="like"><span>${st.isLiked(t) ? 'Remove from Liked Songs' : 'Add to Liked Songs'}</span></button><button class="link" data-cx="share"><span>Share</span></button>`); return; }
+  if ((el = g('[data-cx]'))) { const t = ctxT, a = el.dataset.cx; closeSheet(); if (!t) return;
+    if (a === 'play') play([t], 0);
+    else if (a === 'next' || a === 'later') { if (qi < 0) { play([t], 0); } else { a === 'next' ? queue.splice(qi + 1, 0, t) : queue.push(t); toast(a === 'next' ? 'Playing next' : 'Added to queue'); renderPlayerKeep(); } }
+    else if (a === 'like') { st.toggleLike(t); toast(st.isLiked(t) ? 'Added to Liked Songs' : 'Removed'); }
+    else if (a === 'share') { if (navigator.share && t.source !== 'local') navigator.share({ title: t.title, text: t.artist + ' - ' + t.title, ...(isYt(t) ? { url: 'https://www.youtube.com/watch?v=' + t.id } : {}) }).catch(() => {}); else toast('Sharing is not available here'); }
+    return; }
+  if ((el = g('[data-q]'))) { query = el.dataset.q; results = null; srcFilter = 'all'; view().then(() => doSearch(query)); return; }
+  if ((el = g('[data-ytradio]'))) { toast('Starting station…'); try { const l = reg(await api.yt('top', el.dataset.ytradio)); if (l.length) play(l, 0); else toast('Station is empty'); } catch { toast('Could not start station'); } return; }
+  if ((el = g('[data-src]'))) { srcFilter = el.dataset.src; document.querySelectorAll('[data-src]').forEach((b) => b.classList.toggle('on', b.dataset.src === srcFilter)); if (results) showResults(); return; }
+  if (false && (el = g('[data-ytlang]'))) { ytLang = el.dataset.ytlang; document.querySelectorAll('[data-ytlang]').forEach((b) => b.classList.toggle('on', b === el)); ytSearch(ytQuery); return; }
   if ((el = g('[data-mood]'))) { moodView = el.dataset.mood; view(); return; }
   if (g('[data-back]')) { moodView = null; view(); return; }
   if ((el = g('[data-radio]'))) {
@@ -341,7 +404,7 @@ app.addEventListener('click', async (e) => {
     play(list, list.findIndex((x) => key(x) === key(t))); return;
   }
   if (g('[data-hist]')) { tab = 'library'; shell(); setTimeout(() => document.querySelector('[data-lib=recents]')?.click(), 50); return; }
-  if (g('[data-settings]')) { sheet(`<h2 style="margin-top:0">Settings</h2><button class="link" data-do="clearstats"><span>Reset listening stats</span></button><button class="link" data-do="cleardl"><span>Delete downloads and local files</span></button><p class="empty" style="text-align:left;margin-top:16px">Surtal 0.1 · music from Audius and Jamendo, YouTube search with playback in YouTube's official player, plus files on your phone.</p>`); return; }
+  if (g('[data-settings]')) { sheet(`<h2 style="margin-top:0">Settings</h2><button class="link" data-do="clearstats"><span>Reset listening stats</span></button><button class="link" data-do="cleardl"><span>Delete downloads and local files</span></button><p class="empty" style="text-align:left;margin-top:16px">${APP_NAME} 0.1 · music from Audius and Jamendo, YouTube search with playback in YouTube's official player, plus files on your phone.</p>`); return; }
   if ((el = g('[data-do]'))) {
     if (el.dataset.do === 'clearstats') { await st.clearAll(); dl.clear(); toast('Cleared'); }
     if (el.dataset.do === 'cleardl') { await st.clearAll(); dl.clear(); toast('Deleted'); }
@@ -357,6 +420,7 @@ app.addEventListener('click', async (e) => {
     else if (a === 'prev') prev();
     else if (a === 'like') { st.toggleLike(cur()); el.classList.toggle('on'); toast(st.isLiked(cur()) ? 'Added to Liked Songs' : 'Removed'); }
     else if (a === 'queue') document.getElementById('queue').classList.toggle('open');
+    else if (a === 'lyricsview') { lyrOn = !lyrOn; el.classList.toggle('on', lyrOn); document.getElementById('player').classList.toggle('lyron', lyrOn); }
     else if (a === 'sleep') { if (sleepT) { clearTimeout(sleepT); sleepT = null; toast('Sleep timer off'); } else { sleepT = setTimeout(() => { audio.pause(); try { if (ytp && ytp.pauseVideo) ytp.pauseVideo(); } catch {} sleepT = null; }, 30 * 60000); toast('Pausing in 30 min'); } renderPlayer(); document.getElementById('player').classList.add('open'); }
     else if (a === 'download') await doDownload(cur(), el);
     else if (a === 'menu') {
@@ -373,3 +437,26 @@ app.addEventListener('click', async (e) => {
 });
 
 shell();
+
+// update prompt: compares the published APK build with the one seen last time
+const APK = 'https://github.com/Romit92/surtal-app/releases/download/latest/surtal.apk';
+function showUpdate() {
+  closeSheet();
+  const d = document.createElement('div'); d.id = 'sheet';
+  d.style.cssText = 'position:absolute;inset:0;z-index:60;background:#0008;display:flex;align-items:flex-end';
+  d.innerHTML = `<div data-sheetclose style="position:absolute;inset:0"></div><div class="glass sheetbox upd"><div class="uicon">${I.listen}</div><h3>Update available</h3><p>A new version of ${APP_NAME} is ready with fixes and new features.</p><a class="pill" href="${APK}">${'<svg viewBox="0 0 24 24"><path d="M12 3v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'}Download now</a><button class="later" data-sheetclose>Later</button></div>`;
+  app.appendChild(d);
+}
+async function checkUpdate() {
+  if (location.hash === '#update-preview') { showUpdate(); return; }
+  if (!window.Capacitor) return;
+  try {
+    const r = await fetch('https://api.github.com/repos/Romit92/surtal-app/releases/tags/latest');
+    if (!r.ok) return;
+    const j = await r.json(); const stamp = (j.assets && j.assets[0] && j.assets[0].updated_at) || j.published_at;
+    const seen = localStorage.getItem('surtal.build');
+    if (!seen) localStorage.setItem('surtal.build', stamp);
+    else if (seen !== stamp) { localStorage.setItem('surtal.build', stamp); showUpdate(); }
+  } catch {}
+}
+checkUpdate();
