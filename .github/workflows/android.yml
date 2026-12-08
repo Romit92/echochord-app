@@ -26,13 +26,52 @@ jobs:
             done
           done
           rm -f android/app/src/main/res/mipmap-anydpi-v26/*.xml
-      - name: Build debug APK
+      - name: Prepare signing
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RUN_NO: ${{ github.run_number }}
+        run: |
+          test -n "$KS_B64" && test -n "$KS_PASS"
+          printf '%s' "$KS_B64" | base64 -d > "$RUNNER_TEMP/surtal.p12"
+          python3 - <<'PY'
+          import os, re
+          p = 'android/app/build.gradle'
+          s = open(p).read()
+          sign = """
+              signingConfigs {
+                  surtal {
+                      storeFile file(System.getenv('KS_FILE'))
+                      storeType 'PKCS12'
+                      storePassword System.getenv('KS_PASS')
+                      keyAlias 'surtal'
+                      keyPassword System.getenv('KS_PASS')
+                  }
+              }
+          """
+          s = s.replace('android {\n', 'android {\n' + sign, 1)
+          s = s.replace('release {', 'release {\n            signingConfig signingConfigs.surtal', 1)
+          s = re.sub(r'versionCode \d+', 'versionCode ' + os.environ['RUN_NO'], s, count=1)
+          open(p, 'w').write(s)
+          PY
+          echo "KS_FILE=$RUNNER_TEMP/surtal.p12" >> "$GITHUB_ENV"
+      - name: Build release APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Verify APK
+        env:
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs "$APK" | head -8
+          "$BT/aapt" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdkVersion"
       - name: Publish APK
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk surtal.apk
+          cp android/app/build/outputs/apk/release/app-release.apk surtal.apk
           gh release delete latest --cleanup-tag -y || true
-          gh release create latest surtal.apk --title "Surtal (Android)" --notes "Install surtal.apk on Android. Allow install from unknown sources if asked."
+          gh release create latest surtal.apk --title "Surtal (Android)" --notes "Install surtal.apk on Android. Allow install from unknown sources if asked. If an older Surtal build is installed and the update fails, uninstall it once and install again."
