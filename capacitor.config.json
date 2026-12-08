@@ -1,1 +1,1 @@
-{ "appId": "in.surtal.app", "appName": "Surtal", "webDir": "dist", "server": { "androidScheme": "https" } }
+{ "appId": "in.echochord.app", "appName": "Echochord", "webDir": "dist", "server": { "androidScheme": "https" } }
